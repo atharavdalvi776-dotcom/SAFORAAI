@@ -23,4 +23,22 @@ class RouteRepository {
     }) as Map<String, dynamic>;
     return RouteComparison.fromJson(json);
   }
+
+  Future<RouteComparison> rerouteFromPosition({
+    required double currentLat,
+    required double currentLng,
+    required double destinationLat,
+    required double destinationLng,
+    String travelMode = 'WALKING',
+  }) async {
+    final json = await _apiClient.post('/api/routes/reroute', {
+      'currentLatitude': currentLat,
+      'currentLongitude': currentLng,
+      'destinationLatitude': destinationLat,
+      'destinationLongitude': destinationLng,
+      'travelMode': travelMode,
+      'alternatives': true,
+    }) as Map<String, dynamic>;
+    return RouteComparison.fromJson(json);
+  }
 }

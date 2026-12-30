@@ -6,6 +6,21 @@ import 'package:safora_mobile/state/navigation_provider.dart';
 class NavigationStatusScreen extends StatelessWidget {
   const NavigationStatusScreen({super.key});
 
+  Future<void> _handleReroute(
+    BuildContext context,
+    NavigationProvider nav,
+  ) async {
+    final ok = await nav.rerouteFromCurrentPosition();
+    if (!context.mounted) return;
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Route recalculated from your current location.'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final nav = context.watch<NavigationProvider>();
@@ -27,7 +42,37 @@ class NavigationStatusScreen extends StatelessWidget {
                     : '${(route.durationSeconds / 60).round()} min · Safety ${route.safetyScore}/100 (${route.confidence})'),
               ),
             ),
+            if (nav.error != null) ...[
+              const SizedBox(height: 12),
+              Card(
+                color: Colors.red.shade50,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    nav.error!,
+                    style: TextStyle(color: Colors.red.shade900),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
+            FilledButton.tonalIcon(
+              onPressed:
+                  nav.isLoading ? null : () => _handleReroute(context, nav),
+              icon: nav.isLoading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.alt_route),
+              label: Text(
+                nav.isLoading
+                    ? 'Recalculating Route...'
+                    : 'Recalculate Safe Route',
+              ),
+            ),
+            const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: () =>
                   Navigator.pushNamed(context, AppRoutes.journeySharing),

@@ -9,6 +9,7 @@ import 'package:safora_mobile/repositories/geospatial_repository.dart';
 import 'package:safora_mobile/repositories/route_repository.dart';
 import 'package:safora_mobile/screens/destination_search_screen.dart';
 import 'package:safora_mobile/screens/map_screen.dart';
+import 'package:safora_mobile/screens/navigation_status_screen.dart';
 import 'package:safora_mobile/screens/route_comparison_screen.dart';
 import 'package:safora_mobile/services/api_client.dart';
 import 'package:safora_mobile/services/location_permission_service.dart';
@@ -440,12 +441,105 @@ void main() {
     expect(polylineLayer.polylines.last.strokeWidth, 6.0);
     expect(polylineLayer.polylines.first.strokeWidth, 4.0);
   });
+
+  testWidgets(
+      'NavigationStatusScreen recalculates safe route from current position',
+      (WidgetTester tester) async {
+    const initialRoute = ScoredRoute(
+      routeIndex: 0,
+      categories: ['SAFEST'],
+      travelMode: 'WALKING',
+      distanceMeters: 2000,
+      durationSeconds: 1500,
+      geometry: [LatLng(18.5308, 73.8475), LatLng(18.5158, 73.8419)],
+      streetNames: ['FC Road'],
+      safetyScore: 62,
+      confidence: 'MEDIUM',
+      factors: SafetyFactors(),
+      explanation: [],
+      missingDataNotices: [],
+    );
+    const reroutedRoute = ScoredRoute(
+      routeIndex: 0,
+      categories: ['SAFEST'],
+      travelMode: 'WALKING',
+      distanceMeters: 1650,
+      durationSeconds: 1200,
+      geometry: [LatLng(18.5260, 73.8450), LatLng(18.5158, 73.8419)],
+      streetNames: ['JM Road'],
+      safetyScore: 78,
+      confidence: 'HIGH',
+      factors: SafetyFactors(),
+      explanation: [],
+      missingDataNotices: [],
+    );
+
+    final repo = _MultiRouteRepository(
+      const RouteComparison(
+        cityCode: 'pune',
+        travelMode: 'WALKING',
+        provider: 'OpenRouteService',
+        disclaimer: '',
+        fastestRoute: initialRoute,
+        safestRoute: initialRoute,
+        balancedRoute: initialRoute,
+        allRoutes: [initialRoute],
+      ),
+      reroutedComparison: const RouteComparison(
+        cityCode: 'pune',
+        travelMode: 'WALKING',
+        provider: 'OpenRouteService',
+        disclaimer: '',
+        fastestRoute: reroutedRoute,
+        safestRoute: reroutedRoute,
+        balancedRoute: reroutedRoute,
+        allRoutes: [reroutedRoute],
+      ),
+    );
+
+    final navProvider = NavigationProvider(
+      repo,
+      _FakeGeospatialRepository(),
+      _FakeLocationService(granted: true),
+    );
+
+    // Without destination, reroute returns false with friendly error
+    expect(await navProvider.rerouteFromCurrentPosition(), isFalse);
+    expect(navProvider.error, 'Please choose a destination first.');
+
+    await navProvider.refreshCurrentLocation();
+    navProvider.setDestination(const LatLng(18.5158, 73.8419), 'Deccan');
+    await navProvider.calculateSafetyRoutes();
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: navProvider,
+        child: const MaterialApp(home: NavigationStatusScreen()),
+      ),
+    );
+
+    expect(find.text('25 min · Safety 62/100 (MEDIUM)'), findsOneWidget);
+    expect(find.text('Recalculate Safe Route'), findsOneWidget);
+
+    await tester.tap(find.text('Recalculate Safe Route'));
+    await tester.pumpAndSettle();
+
+    expect(repo.rerouteCalls, 1);
+    expect(find.text('20 min · Safety 78/100 (HIGH)'), findsOneWidget);
+    expect(
+      find.text('Route recalculated from your current location.'),
+      findsOneWidget,
+    );
+  });
 }
 
 class _MultiRouteRepository extends RouteRepository {
-  _MultiRouteRepository(this._comparison) : super(ApiClient());
+  _MultiRouteRepository(this._comparison, {this.reroutedComparison})
+      : super(ApiClient());
 
   final RouteComparison _comparison;
+  final RouteComparison? reroutedComparison;
+  int rerouteCalls = 0;
 
   @override
   Future<RouteComparison> compareRoutes({
@@ -456,4 +550,16 @@ class _MultiRouteRepository extends RouteRepository {
     String travelMode = 'WALKING',
   }) async =>
       _comparison;
+
+  @override
+  Future<RouteComparison> rerouteFromPosition({
+    required double currentLat,
+    required double currentLng,
+    required double destinationLat,
+    required double destinationLng,
+    String travelMode = 'WALKING',
+  }) async {
+    rerouteCalls++;
+    return reroutedComparison ?? _comparison;
+  }
 }

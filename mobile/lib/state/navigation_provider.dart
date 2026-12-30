@@ -139,6 +139,40 @@ class NavigationProvider extends ChangeNotifier {
     }
   }
 
+  Future<bool> rerouteFromCurrentPosition() async {
+    if (_destination == null) {
+      _error = 'Please choose a destination first.';
+      notifyListeners();
+      return false;
+    }
+    _loading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      await refreshCurrentLocation();
+      final position = _currentPosition ?? _originOverride;
+      if (position == null) {
+        _error = 'Current GPS location unavailable. Enable GPS to reroute.';
+        return false;
+      }
+      _comparison = await _routeRepository.rerouteFromPosition(
+        currentLat: position.latitude,
+        currentLng: position.longitude,
+        destinationLat: _destination!.latitude,
+        destinationLng: _destination!.longitude,
+        travelMode: _travelMode,
+      );
+      _selectedRoute = _comparison!.safestRoute;
+      return true;
+    } catch (e) {
+      _error = formatFriendlyError(e);
+      return false;
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> loadNearbySafetyContext({String? category}) async {
     final center = effectiveOrigin ??
         const LatLng(AppConfig.puneCenterLat, AppConfig.puneCenterLng);
