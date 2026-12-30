@@ -1,0 +1,20 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*firebase-adminsdk*.json
+google-services.json
+GoogleService-Info.plist
+
+# Build & Runtime Artifacts
+backend/safora-backend/target/
+ml-service/.venv/
+ml-service/__pycache__/
+ml-service/**/__pycache__/
+ml-service/models/*.joblib
+routing/data/
+mobile/build/
+mobile/.dart_tool/
+.DS_Store
