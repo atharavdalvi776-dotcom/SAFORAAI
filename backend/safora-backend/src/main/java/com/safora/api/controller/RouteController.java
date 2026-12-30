@@ -1,5 +1,6 @@
 package com.safora.api.controller;
 
+import com.safora.api.dto.RerouteRequest;
 import com.safora.api.dto.RouteCalculationRequest;
 import com.safora.api.dto.RouteCalculationResponse;
 import com.safora.api.dto.RouteComparisonResponse;
@@ -37,5 +38,11 @@ public class RouteController {
 	public ResponseEntity<RouteComparisonResponse> compareRoutes(
 			@Valid @RequestBody RouteCalculationRequest request) {
 		return ResponseEntity.ok(safetyScoringService.compareRoutes(request));
+	}
+
+	@PostMapping("/reroute")
+	public ResponseEntity<RouteComparisonResponse> reroute(
+			@Valid @RequestBody RerouteRequest request) {
+		return ResponseEntity.ok(safetyScoringService.rerouteAndCompare(request));
 	}
 }

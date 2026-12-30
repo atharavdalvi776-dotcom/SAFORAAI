@@ -11,6 +11,7 @@
 - `GET /api/geospatial/road-segments?minLatitude=&maxLatitude=&minLongitude=&maxLongitude=`
 - `POST /api/routes/calculate` — Candidate routes with PostGIS corridor counts
 - `POST /api/routes/compare` — Fastest, Safest, and Balanced routes with explainable safety scores
+- `POST /api/routes/reroute` — Recalculate safety-scored routes from a user's live GPS position
 - `GET /api/journeys/shared/{shareCode}` — Read live shared journey by share code
 
 ## Authenticated Endpoints (`Authorization: Bearer <token>`)

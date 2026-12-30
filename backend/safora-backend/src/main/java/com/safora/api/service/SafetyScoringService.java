@@ -2,6 +2,7 @@ package com.safora.api.service;
 
 import com.safora.api.config.RegionProperties;
 import com.safora.api.config.RoutingProperties;
+import com.safora.api.dto.RerouteRequest;
 import com.safora.api.dto.RouteCalculationRequest;
 import com.safora.api.dto.RouteComparisonResponse;
 import com.safora.api.dto.ScoredRouteResponse;
@@ -73,6 +74,23 @@ public class SafetyScoringService {
 	public RouteComparisonResponse compareRoutes(RouteCalculationRequest request) {
 		String cityCode = resolveCityCode(request.cityCode());
 		List<RawRouteCandidate> rawRoutes = routingProvider.calculateRoutes(request);
+		return scoreAndBuildComparison(rawRoutes, cityCode, request.resolvedTravelMode());
+	}
+
+	public RouteComparisonResponse rerouteAndCompare(RerouteRequest request) {
+		String cityCode = resolveCityCode(request.cityCode());
+		RouteCalculationRequest baseRequest = request.toRouteCalculationRequest();
+		List<RawRouteCandidate> rawRoutes = routingProvider.rerouteFromPosition(
+				request.currentLatitude(),
+				request.currentLongitude(),
+				baseRequest);
+		return scoreAndBuildComparison(rawRoutes, cityCode, baseRequest.resolvedTravelMode());
+	}
+
+	private RouteComparisonResponse scoreAndBuildComparison(
+			List<RawRouteCandidate> rawRoutes,
+			String cityCode,
+			com.safora.api.model.TravelMode travelMode) {
 		double bufferMeters = routingProperties.corridorBufferMeters();
 
 		List<ScoredRouteResponse> scored = rawRoutes.stream()
@@ -102,7 +120,7 @@ public class SafetyScoringService {
 
 		return new RouteComparisonResponse(
 				cityCode,
-				request.resolvedTravelMode(),
+				travelMode,
 				routingProvider.providerName(),
 				DISCLAIMER,
 				findByIndex(categorized, fastest.routeIndex()),

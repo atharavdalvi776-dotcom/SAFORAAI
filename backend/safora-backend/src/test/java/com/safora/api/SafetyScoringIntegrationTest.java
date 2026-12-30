@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -150,5 +151,48 @@ class SafetyScoringIntegrationTest {
 				.andExpect(jsonPath("$.safestRoute.factors.crimeRisk").value(nullValue()))
 				.andExpect(jsonPath("$.safestRoute.missingDataNotices", hasItem(containsString("Crime-risk"))))
 				.andExpect(jsonPath("$.allRoutes", hasSize(2)));
+	}
+
+	@Test
+	void rerouteEndpointRecalculatesRoutesFromLivePosition() throws Exception {
+		RawRouteCandidate rerouted = new RawRouteCandidate(
+				0, TravelMode.WALKING, 650.0, 480.0,
+				List.of(new CoordinatePoint(18.5305, 73.8473), new CoordinatePoint(18.5310, 73.8480)),
+				List.of("JM Road"));
+
+		when(routingProvider.providerName()).thenReturn("OpenRouteService");
+		when(routingProvider.rerouteFromPosition(eq(18.5305), eq(73.8473), any()))
+				.thenReturn(List.of(rerouted));
+
+		String body = """
+				{
+				  "currentLatitude": 18.5305,
+				  "currentLongitude": 73.8473,
+				  "destinationLatitude": 18.5310,
+				  "destinationLongitude": 73.8480,
+				  "travelMode": "WALKING"
+				}
+				""";
+
+		mockMvc.perform(post("/api/routes/reroute")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(body))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.provider").value("OpenRouteService"))
+				.andExpect(jsonPath("$.fastestRoute.distanceMeters").value(650.0))
+				.andExpect(jsonPath("$.allRoutes", hasSize(1)));
+
+		// Invalid coordinates must return 400 Bad Request
+		mockMvc.perform(post("/api/routes/reroute")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+								  "currentLatitude": 95.0,
+								  "currentLongitude": 73.8473,
+								  "destinationLatitude": 18.5310,
+								  "destinationLongitude": 73.8480
+								}
+								"""))
+				.andExpect(status().isBadRequest());
 	}
 }
