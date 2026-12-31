@@ -34,6 +34,7 @@ class ScoredRoute {
     required this.streetNames,
     required this.safetyScore,
     required this.confidence,
+    this.classification,
     required this.factors,
     required this.explanation,
     required this.missingDataNotices,
@@ -48,6 +49,7 @@ class ScoredRoute {
   final List<String> streetNames;
   final int safetyScore;
   final String confidence;
+  final String? classification;
   final SafetyFactors factors;
   final List<String> explanation;
   final List<String> missingDataNotices;
@@ -75,6 +77,7 @@ class ScoredRoute {
           .toList(),
       safetyScore: (json['safetyScore'] as num).toInt(),
       confidence: json['confidence'] as String? ?? 'INSUFFICIENT_DATA',
+      classification: json['classification'] as String?,
       factors: SafetyFactors.fromJson(
           Map<String, dynamic>.from(json['factors'] as Map? ?? const {})),
       explanation: (json['explanation'] as List<dynamic>? ?? const [])

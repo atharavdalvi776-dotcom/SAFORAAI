@@ -633,6 +633,29 @@ void main() {
     expect(navProvider.isNavigating, isFalse);
     expect(find.text('Start Live Navigation'), findsOneWidget);
   });
+
+  testWidgets('SafetyScoreBadge renders GOOD, MODERATE, LOW, and INSUFFICIENT_DATA thresholds',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              SafetyScoreBadge(score: 65, confidence: 'MEDIUM'),
+              SafetyScoreBadge(score: 55, confidence: 'LOW'),
+              SafetyScoreBadge(score: 45, confidence: 'LOW'),
+              SafetyScoreBadge(score: 70, confidence: 'INSUFFICIENT_DATA'),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('GOOD'), findsOneWidget);
+    expect(find.text('MODERATE'), findsOneWidget);
+    expect(find.text('LOW'), findsOneWidget);
+    expect(find.text('Insufficient safety evidence'), findsOneWidget);
+  });
 }
 
 class _MultiRouteRepository extends RouteRepository {

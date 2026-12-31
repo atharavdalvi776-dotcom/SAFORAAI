@@ -2,6 +2,7 @@ package com.safora.api.dto;
 
 import com.safora.api.dto.RoadSegmentResponse.CoordinatePoint;
 import com.safora.api.model.RouteCategory;
+import com.safora.api.model.SafetyClassification;
 import com.safora.api.model.SafetyConfidence;
 import com.safora.api.model.TravelMode;
 import java.util.List;
@@ -19,6 +20,7 @@ public record ScoredRouteResponse(
 		List<String> streetNames,
 		int safetyScore,
 		SafetyConfidence confidence,
+		SafetyClassification classification,
 		SafetyFactors factors,
 		List<String> explanation,
 		List<String> missingDataNotices) {

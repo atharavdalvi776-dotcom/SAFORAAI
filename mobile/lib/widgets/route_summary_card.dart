@@ -65,6 +65,18 @@ class RouteSummaryCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _factorPill(
+                            'Lights', route.factors.streetlightCoverage),
+                        _factorPill('Roads', route.factors.roadCharacteristics),
+                        _factorPill('SOS/POI', route.factors.emergencyAccess),
+                        _factorPill('Crime', route.factors.crimeRisk),
+                      ],
+                    ),
                     if (route.missingDataNotices.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(
@@ -84,10 +96,26 @@ class RouteSummaryCard extends StatelessWidget {
               SafetyScoreBadge(
                 score: route.safetyScore,
                 confidence: route.confidence,
+                classification: route.classification,
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _factorPill(String label, int? value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade100,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Text(
+        '$label: ${value ?? 'N/A'}',
+        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500),
       ),
     );
   }

@@ -12,12 +12,15 @@ import com.safora.api.model.LitStatus;
 import com.safora.api.model.OperationalStatus;
 import com.safora.api.model.RoadSegment;
 import com.safora.api.model.RouteCategory;
+import com.safora.api.model.SafetyClassification;
 import com.safora.api.model.SafetyConfidence;
 import com.safora.api.model.Streetlight;
 import com.safora.api.model.VerificationStatus;
 import com.safora.api.repository.EmergencyPoiRepository;
 import com.safora.api.repository.RoadSegmentRepository;
 import com.safora.api.repository.StreetlightRepository;
+import com.safora.api.repository.WardStreetlightStatRepository;
+import com.safora.api.repository.WardStreetlightStatRepository.WardRouteIntersection;
 import com.safora.api.routing.RoutingProvider;
 import com.safora.api.routing.RoutingProvider.RawRouteCandidate;
 import com.safora.api.safety.RiskAssessmentProvider;
@@ -54,6 +57,7 @@ public class SafetyScoringService {
 	private final EmergencyPoiRepository emergencyPoiRepository;
 	private final RiskAssessmentProvider riskAssessmentProvider;
 	private final RiskAssessmentProvider fallbackCrimeRiskProvider;
+	private final WardStreetlightStatRepository wardStreetlightStatRepository;
 	private final RegionProperties regionProperties;
 	private final RoutingProperties routingProperties;
 
@@ -66,7 +70,7 @@ public class SafetyScoringService {
 			RegionProperties regionProperties,
 			RoutingProperties routingProperties) {
 		this(routingProvider, streetlightRepository, roadSegmentRepository, emergencyPoiRepository,
-				riskAssessmentProvider, null, regionProperties, routingProperties);
+				riskAssessmentProvider, null, null, regionProperties, routingProperties);
 	}
 
 	@Autowired
@@ -78,6 +82,8 @@ public class SafetyScoringService {
 			RiskAssessmentProvider riskAssessmentProvider,
 			@Autowired(required = false) @Qualifier("postGisCrimeRiskProvider")
 			RiskAssessmentProvider fallbackCrimeRiskProvider,
+			@Autowired(required = false)
+			WardStreetlightStatRepository wardStreetlightStatRepository,
 			RegionProperties regionProperties,
 			RoutingProperties routingProperties) {
 		this.routingProvider = routingProvider;
@@ -86,6 +92,7 @@ public class SafetyScoringService {
 		this.emergencyPoiRepository = emergencyPoiRepository;
 		this.riskAssessmentProvider = riskAssessmentProvider;
 		this.fallbackCrimeRiskProvider = fallbackCrimeRiskProvider;
+		this.wardStreetlightStatRepository = wardStreetlightStatRepository;
 		this.regionProperties = regionProperties;
 		this.routingProperties = routingProperties;
 	}
@@ -159,8 +166,9 @@ public class SafetyScoringService {
 		List<String> explanation = new ArrayList<>();
 		List<String> missingNotices = new ArrayList<>();
 
-		// 1. Streetlight Coverage (0-100, null if zero data)
-		Integer streetlightScore = computeStreetlightScore(streetlights, distanceKm, explanation, missingNotices);
+		// 1. Streetlight Coverage (0-100, distance-weighted ward stats + point streetlights)
+		Integer streetlightScore = computeStreetlightScore(
+				cityCode, routeWkt, streetlights, distanceKm, explanation, missingNotices);
 
 		// 2. Road Characteristics (0-100, null if zero data)
 		Integer roadScore = computeRoadScore(roads, explanation, missingNotices);
@@ -188,6 +196,7 @@ public class SafetyScoringService {
 		SafetyConfidence confidence = determineConfidence(availableFactorCount, streetlights, roads, pois, missingNotices);
 
 		int overallScore = computeWeightedScore(streetlightScore, roadScore, emergencyScore, crimeRiskScore, confidence);
+		SafetyClassification classification = classifyScore(overallScore, confidence);
 
 		return new ScoredRouteResponse(
 				raw.routeIndex(),
@@ -199,18 +208,93 @@ public class SafetyScoringService {
 				raw.streetNames(),
 				overallScore,
 				confidence,
+				classification,
 				new SafetyFactors(streetlightScore, roadScore, crimeRiskScore, emergencyScore),
 				explanation,
 				missingNotices);
 	}
 
 	private Integer computeStreetlightScore(
+			String cityCode,
+			String lineWkt,
+			List<Streetlight> streetlights,
+			double distanceKm,
+			List<String> explanation,
+			List<String> missingNotices) {
+		Integer pointScore = computePointStreetlightScore(streetlights, distanceKm, explanation, missingNotices);
+		Integer wardScore = computeWardStreetlightScore(cityCode, lineWkt, explanation, missingNotices);
+
+		if (pointScore != null && wardScore != null) {
+			return clamp((int) Math.round(pointScore * 0.60 + wardScore * 0.40), 10, 100);
+		}
+		if (pointScore != null) {
+			return pointScore;
+		}
+		if (wardScore != null) {
+			return wardScore;
+		}
+		missingNotices.add("No streetlight point or ward-level evidence found along this route.");
+		return null;
+	}
+
+	private Integer computeWardStreetlightScore(
+			String cityCode,
+			String lineWkt,
+			List<String> explanation,
+			List<String> missingNotices) {
+		if (wardStreetlightStatRepository == null || lineWkt == null || lineWkt.isBlank()) {
+			return null;
+		}
+		List<WardRouteIntersection> intersections =
+				wardStreetlightStatRepository.findWardIntersectionsForRoute(cityCode, lineWkt);
+		if (intersections.isEmpty()) {
+			return null;
+		}
+
+		double matchedMeters = 0.0;
+		double weightedLightsPerKmSum = 0.0;
+		List<String> matchedLabels = new ArrayList<>();
+		List<String> unmappedWards = new ArrayList<>();
+
+		for (WardRouteIntersection w : intersections) {
+			double segMeters = w.getIntersectedMeters() != null ? w.getIntersectedMeters() : 0.0;
+			if (segMeters <= 0.0) {
+				continue;
+			}
+			if ("MATCHED".equals(w.getMappingStatus()) && w.getLightsPerKm() != null) {
+				matchedMeters += segMeters;
+				weightedLightsPerKmSum += w.getLightsPerKm() * segMeters;
+				matchedLabels.add(String.format(
+						Locale.ROOT, "%s (%.0f/km, %.2f km)",
+						w.getWardName(), w.getLightsPerKm(), segMeters / 1000.0));
+			} else {
+				unmappedWards.add(w.getWardName());
+			}
+		}
+
+		if (!unmappedWards.isEmpty()) {
+			missingNotices.add("Unmapped/ambiguous ward streetlight coverage for: " + String.join(", ", unmappedWards) + ".");
+		}
+		if (matchedMeters <= 0.0) {
+			return null;
+		}
+
+		double weightedLightsPerKm = weightedLightsPerKmSum / matchedMeters;
+		// Reference benchmark: 75 poles/km => 100
+		int score = clamp((int) Math.round((weightedLightsPerKm / 75.0) * 100.0), 10, 100);
+		explanation.add(String.format(
+				Locale.ROOT,
+				"Ward streetlight evidence: distance-weighted %.1f poles/km across %s.",
+				weightedLightsPerKm, String.join("; ", matchedLabels)));
+		return score;
+	}
+
+	private Integer computePointStreetlightScore(
 			List<Streetlight> streetlights,
 			double distanceKm,
 			List<String> explanation,
 			List<String> missingNotices) {
 		if (streetlights.isEmpty()) {
-			missingNotices.add("No streetlight dataset records found along this route corridor.");
 			return null;
 		}
 		long operational = streetlights.stream()
@@ -357,6 +441,19 @@ public class SafetyScoringService {
 		return clamp((int) Math.round(50.0 + (rawAvg - 50.0) * certaintyFactor), 0, 100);
 	}
 
+	private SafetyClassification classifyScore(int score, SafetyConfidence confidence) {
+		if (confidence == SafetyConfidence.INSUFFICIENT_DATA) {
+			return SafetyClassification.INSUFFICIENT_DATA;
+		}
+		if (score > 60) {
+			return SafetyClassification.GOOD;
+		}
+		if (score >= 50) {
+			return SafetyClassification.MODERATE;
+		}
+		return SafetyClassification.LOW;
+	}
+
 	private double balancedUtility(ScoredRouteResponse route, double minDurationSeconds) {
 		double timeEfficiency = minDurationSeconds <= 0.0
 				? 100.0
@@ -389,6 +486,7 @@ public class SafetyScoringService {
 				route.streetNames(),
 				route.safetyScore(),
 				route.confidence(),
+				route.classification(),
 				route.factors(),
 				route.explanation(),
 				route.missingDataNotices());

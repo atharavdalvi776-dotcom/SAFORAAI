@@ -5,24 +5,40 @@ class SafetyScoreBadge extends StatelessWidget {
     super.key,
     required this.score,
     required this.confidence,
+    this.classification,
   });
 
   final int score;
   final String confidence;
+  final String? classification;
 
   @override
   Widget build(BuildContext context) {
-    final isInsufficient = confidence == 'INSUFFICIENT_DATA';
-    final color = isInsufficient
-        ? Colors.blueGrey.shade700
-        : switch (score) {
-            >= 75 => const Color(0xFF1B8A5A),
-            >= 50 => const Color(0xFFD9822B),
-            _ => const Color(0xFFC0392B),
-          };
+    final isInsufficient = confidence == 'INSUFFICIENT_DATA' ||
+        classification == 'INSUFFICIENT_DATA';
+    final resolvedClass = isInsufficient
+        ? 'INSUFFICIENT_DATA'
+        : (classification ??
+            (score > 60
+                ? 'GOOD'
+                : score >= 50
+                    ? 'MODERATE'
+                    : 'LOW'));
+    final color = switch (resolvedClass) {
+      'GOOD' => const Color(0xFF1B8A5A),
+      'MODERATE' => const Color(0xFFD9822B),
+      'LOW' => const Color(0xFFC0392B),
+      _ => Colors.blueGrey.shade700,
+    };
+    final statusLabel = switch (resolvedClass) {
+      'GOOD' => 'GOOD',
+      'MODERATE' => 'MODERATE',
+      'LOW' => 'LOW',
+      _ => 'Insufficient safety evidence',
+    };
     final confidenceLabel = isInsufficient
-        ? 'Insufficient safety evidence'
-        : confidence.replaceAll('_', ' ');
+        ? null
+        : 'Confidence: ${confidence.replaceAll('_', ' ')}';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -43,14 +59,24 @@ class SafetyScoreBadge extends StatelessWidget {
             ),
           ),
           Text(
-            confidenceLabel,
+            statusLabel,
             textAlign: TextAlign.center,
             style: TextStyle(
               color: color,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
             ),
           ),
+          if (confidenceLabel != null)
+            Text(
+              confidenceLabel,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: color.withValues(alpha: 0.9),
+                fontSize: 9.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
         ],
       ),
     );
