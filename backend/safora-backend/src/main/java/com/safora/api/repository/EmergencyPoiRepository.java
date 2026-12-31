@@ -22,6 +22,28 @@ import org.springframework.data.repository.query.Param;
 			@Param("cityCode") String cityCode,
 			@Param("routeLineWkt") String routeLineWkt,
 			@Param("bufferMeters") double bufferMeters);
+
+	@Query(value = """
+			SELECT name AS name,
+			       LOWER(category) AS placeType,
+			       ST_Y(coordinates::geometry) AS latitude,
+			       ST_X(coordinates::geometry) AS longitude
+			FROM emergency_pois
+			WHERE city_code = :cityCode
+			  AND name IS NOT NULL
+			  AND LOWER(name) LIKE LOWER(CONCAT('%', :pattern, '%'))
+			LIMIT 40
+			""", nativeQuery = true)
+	List<NamedPlaceCandidate> findNamedCandidates(
+			@Param("cityCode") String cityCode,
+			@Param("pattern") String pattern);
+
+	interface NamedPlaceCandidate {
+		String getName();
+		String getPlaceType();
+		Double getLatitude();
+		Double getLongitude();
+	}
 } entities with PostGIS radius and category queries.
  */
 public interface EmergencyPoiRepository extends JpaRepository<EmergencyPoi, Long> {
@@ -66,4 +88,26 @@ public interface EmergencyPoiRepository extends JpaRepository<EmergencyPoi, Long
 			@Param("cityCode") String cityCode,
 			@Param("routeLineWkt") String routeLineWkt,
 			@Param("bufferMeters") double bufferMeters);
+
+	@Query(value = """
+			SELECT name AS name,
+			       LOWER(category) AS placeType,
+			       ST_Y(coordinates::geometry) AS latitude,
+			       ST_X(coordinates::geometry) AS longitude
+			FROM emergency_pois
+			WHERE city_code = :cityCode
+			  AND name IS NOT NULL
+			  AND LOWER(name) LIKE LOWER(CONCAT('%', :pattern, '%'))
+			LIMIT 40
+			""", nativeQuery = true)
+	List<NamedPlaceCandidate> findNamedCandidates(
+			@Param("cityCode") String cityCode,
+			@Param("pattern") String pattern);
+
+	interface NamedPlaceCandidate {
+		String getName();
+		String getPlaceType();
+		Double getLatitude();
+		Double getLongitude();
+	}
 }

@@ -23,6 +23,22 @@ import org.springframework.data.repository.query.Param;
 			@Param("cityCode") String cityCode,
 			@Param("routeLineWkt") String routeLineWkt,
 			@Param("bufferMeters") double bufferMeters);
+
+	@Query(value = """
+			SELECT DISTINCT ON (name)
+			       name AS name,
+			       LOWER(highway_type) AS placeType,
+			       ST_Y(ST_Centroid(geometry)) AS latitude,
+			       ST_X(ST_Centroid(geometry)) AS longitude
+			FROM road_segments
+			WHERE city_code = :cityCode
+			  AND name IS NOT NULL
+			  AND LOWER(name) LIKE LOWER(CONCAT('%', :pattern, '%'))
+			LIMIT 40
+			""", nativeQuery = true)
+	List<EmergencyPoiRepository.NamedPlaceCandidate> findNamedCandidates(
+			@Param("cityCode") String cityCode,
+			@Param("pattern") String pattern);
 } entities stored as geometry(LineString, 4326).
  */
 public interface RoadSegmentRepository extends JpaRepository<RoadSegment, Long> {
@@ -85,4 +101,20 @@ public interface RoadSegmentRepository extends JpaRepository<RoadSegment, Long> 
 			@Param("cityCode") String cityCode,
 			@Param("routeLineWkt") String routeLineWkt,
 			@Param("bufferMeters") double bufferMeters);
+
+	@Query(value = """
+			SELECT DISTINCT ON (name)
+			       name AS name,
+			       LOWER(highway_type) AS placeType,
+			       ST_Y(ST_Centroid(geometry)) AS latitude,
+			       ST_X(ST_Centroid(geometry)) AS longitude
+			FROM road_segments
+			WHERE city_code = :cityCode
+			  AND name IS NOT NULL
+			  AND LOWER(name) LIKE LOWER(CONCAT('%', :pattern, '%'))
+			LIMIT 40
+			""", nativeQuery = true)
+	List<EmergencyPoiRepository.NamedPlaceCandidate> findNamedCandidates(
+			@Param("cityCode") String cityCode,
+			@Param("pattern") String pattern);
 }

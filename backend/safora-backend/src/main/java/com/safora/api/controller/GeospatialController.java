@@ -1,11 +1,11 @@
 package com.safora.api.controller;
 
-import com.safora.api.client.NominatimGeocodingClient;
 import com.safora.api.dto.EmergencyPoiResponse;
 import com.safora.api.dto.GeocodingResult;
 import com.safora.api.dto.RoadSegmentResponse;
 import com.safora.api.dto.StreetlightResponse;
 import com.safora.api.model.EmergencyCategory;
+import com.safora.api.service.DestinationSearchService;
 import com.safora.api.service.GeospatialQueryService;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -28,20 +28,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class GeospatialController {
 
 	private final GeospatialQueryService geospatialQueryService;
-	private final NominatimGeocodingClient geocodingClient;
+	private final DestinationSearchService destinationSearchService;
 
 	public GeospatialController(
 			GeospatialQueryService geospatialQueryService,
-			NominatimGeocodingClient geocodingClient) {
+			DestinationSearchService destinationSearchService) {
 		this.geospatialQueryService = geospatialQueryService;
-		this.geocodingClient = geocodingClient;
+		this.destinationSearchService = destinationSearchService;
 	}
 
 	@GetMapping("/geocode")
 	public ResponseEntity<List<GeocodingResult>> geocode(
 			@RequestParam @NotBlank String query,
 			@RequestParam(defaultValue = "5") int limit) {
-		return ResponseEntity.ok(geocodingClient.search(query, limit));
+		return ResponseEntity.ok(destinationSearchService.searchPlaces(query, limit));
 	}
 
 	@GetMapping("/streetlights/nearby")
