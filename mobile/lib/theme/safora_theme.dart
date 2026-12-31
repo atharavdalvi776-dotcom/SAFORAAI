@@ -20,13 +20,13 @@ class SaforaTheme {
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: canvasBg,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.white,
+      appBarTheme: AppBarTheme(
+        backgroundColor: Colors.white.withValues(alpha: 0.72),
         foregroundColor: deepSlate,
         elevation: 0,
-        scrolledUnderElevation: 1,
+        scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: TextStyle(
+        titleTextStyle: const TextStyle(
           color: deepSlate,
           fontSize: 19,
           fontWeight: FontWeight.w700,
@@ -34,11 +34,11 @@ class SaforaTheme {
         ),
       ),
       cardTheme: CardThemeData(
-        color: Colors.white,
+        color: Colors.white.withValues(alpha: 0.72),
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: cardBorder),
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.8), width: 1.2),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(

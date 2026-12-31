@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:safora_mobile/models/route_models.dart';
+import 'package:safora_mobile/widgets/glass_container.dart';
 import 'package:safora_mobile/widgets/safety_score_badge.dart';
 
 class RouteSummaryCard extends StatelessWidget {
@@ -25,17 +26,12 @@ class RouteSummaryCard extends StatelessWidget {
             ? 'Alternative ${route.routeIndex + 1}'
             : route.categories.join(' · '));
 
-    return Card(
-      elevation: isSelected ? 3 : 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: isSelected
-              ? Theme.of(context).colorScheme.primary
-              : Colors.grey.shade300,
-          width: isSelected ? 2 : 1,
-        ),
-      ),
+    return GlassCard(
+      borderRadius: 18,
+      tintColor: isSelected ? const Color(0xFFE0F2FE) : Colors.white,
+      borderColor: isSelected
+          ? Theme.of(context).colorScheme.primary
+          : Colors.white.withValues(alpha: 0.8),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,

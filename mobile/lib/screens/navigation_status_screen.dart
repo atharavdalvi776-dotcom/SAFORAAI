@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:safora_mobile/models/route_models.dart';
 import 'package:safora_mobile/routing/app_router.dart';
 import 'package:safora_mobile/state/navigation_provider.dart';
+import 'package:safora_mobile/widgets/glass_container.dart';
 
 class NavigationStatusScreen extends StatelessWidget {
   const NavigationStatusScreen({super.key});
@@ -27,9 +28,11 @@ class NavigationStatusScreen extends StatelessWidget {
     final nav = context.watch<NavigationProvider>();
     final route = nav.selectedRoute;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Active Navigation')),
-      body: ListView(
+    return GlassBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(title: const Text('Active Navigation')),
+        body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
           Card(
@@ -121,6 +124,7 @@ class NavigationStatusScreen extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 

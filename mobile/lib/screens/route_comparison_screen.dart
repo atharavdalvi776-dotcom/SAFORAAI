@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:safora_mobile/models/route_models.dart';
 import 'package:safora_mobile/routing/app_router.dart';
 import 'package:safora_mobile/state/navigation_provider.dart';
+import 'package:safora_mobile/widgets/glass_container.dart';
 import 'package:safora_mobile/widgets/route_summary_card.dart';
 
 class RouteComparisonScreen extends StatelessWidget {
@@ -13,26 +14,29 @@ class RouteComparisonScreen extends StatelessWidget {
     final nav = context.watch<NavigationProvider>();
     final comparison = nav.comparison;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Route Safety Comparison'),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                Navigator.pushNamed(context, AppRoutes.routeAlternatives),
-            child: const Text('All'),
-          ),
-        ],
+    return GlassBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('Route Safety Comparison'),
+          actions: [
+            TextButton(
+              onPressed: () =>
+                  Navigator.pushNamed(context, AppRoutes.routeAlternatives),
+              child: const Text('All'),
+            ),
+          ],
+        ),
+        body: comparison == null
+            ? Center(
+                child: FilledButton(
+                  onPressed: () =>
+                      Navigator.pushNamed(context, AppRoutes.destinationSearch),
+                  child: const Text('Choose Destination'),
+                ),
+              )
+            : _buildComparisonList(context, nav, comparison),
       ),
-      body: comparison == null
-          ? Center(
-              child: FilledButton(
-                onPressed: () =>
-                    Navigator.pushNamed(context, AppRoutes.destinationSearch),
-                child: const Text('Choose Destination'),
-              ),
-            )
-          : _buildComparisonList(context, nav, comparison),
     );
   }
 
@@ -48,11 +52,16 @@ class RouteComparisonScreen extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         if (comparison.disclaimer.isNotEmpty)
-          Card(
-            color: Colors.amber.shade50,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(comparison.disclaimer),
+          GlassCard(
+            tintColor: const Color(0xFFFEF3C7),
+            borderColor: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Icon(Icons.info_outline, color: Colors.amber.shade900),
+                const SizedBox(width: 10),
+                Expanded(child: Text(comparison.disclaimer)),
+              ],
             ),
           ),
         const SizedBox(height: 12),

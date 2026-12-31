@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:safora_mobile/state/navigation_provider.dart';
+import 'package:safora_mobile/widgets/glass_container.dart';
 import 'package:safora_mobile/widgets/safety_score_badge.dart';
 
 class SafetyExplanationScreen extends StatelessWidget {
@@ -20,9 +21,11 @@ class SafetyExplanationScreen extends StatelessWidget {
     final km = (route.distanceMeters / 1000).toStringAsFixed(2);
     final mins = (route.durationSeconds / 60).round();
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Safety Score Breakdown')),
-      body: ListView(
+    return GlassBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(title: const Text('Safety Score Breakdown')),
+        body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Card(
@@ -135,8 +138,10 @@ class SafetyExplanationScreen extends StatelessWidget {
                 ),
               ),
             ),
+            const SizedBox(height: 24),
           ],
         ],
+      ),
       ),
     );
   }
