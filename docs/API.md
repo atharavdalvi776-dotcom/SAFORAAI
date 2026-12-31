@@ -19,3 +19,5 @@
 - `GET /api/trusted-contacts`, `POST /api/trusted-contacts`, `DELETE /api/trusted-contacts/{id}`
 - `POST /api/journeys/start` (requires `consentGiven: true`), `POST /api/journeys/{id}/location`, `POST /api/journeys/{id}/complete`, `GET /api/journeys/active`
 - `POST /api/sos/trigger` (requires `confirmed: true`), `POST /api/sos/{id}/resolve`, `GET /api/sos/history`
+- `POST /api/admin/geospatial/import/streetlights/csv` — Multipart CSV import for streetlights (`file`, `sourceCode`, `sourceName`, optional `license`, `sourceUrl`, `cityCode`)
+- `POST /api/admin/geospatial/import/crime-records/csv` — Multipart CSV import for crime-risk records (`file`, `sourceCode`, `sourceName`, optional `license`, `sourceUrl`, `cityCode`)

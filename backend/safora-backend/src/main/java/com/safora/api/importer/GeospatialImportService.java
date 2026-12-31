@@ -1,6 +1,7 @@
 package com.safora.api.importer;
 
 import com.safora.api.config.RegionProperties;
+import com.safora.api.model.CrimeRecord;
 import com.safora.api.model.DataSource;
 import com.safora.api.model.EmergencyCategory;
 import com.safora.api.model.EmergencyPoi;
@@ -10,6 +11,7 @@ import com.safora.api.model.RoadSegment;
 import com.safora.api.model.Streetlight;
 import com.safora.api.model.SyncStatus;
 import com.safora.api.model.VerificationStatus;
+import com.safora.api.repository.CrimeRecordRepository;
 import com.safora.api.repository.DataSourceRepository;
 import com.safora.api.repository.EmergencyPoiRepository;
 import com.safora.api.repository.RoadSegmentRepository;
@@ -51,6 +53,7 @@ public class GeospatialImportService {
 	private final StreetlightRepository streetlightRepository;
 	private final RoadSegmentRepository roadSegmentRepository;
 	private final EmergencyPoiRepository emergencyPoiRepository;
+	private final CrimeRecordRepository crimeRecordRepository;
 	private final RegionProperties regionProperties;
 	private final ObjectMapper objectMapper;
 
@@ -59,12 +62,14 @@ public class GeospatialImportService {
 			StreetlightRepository streetlightRepository,
 			RoadSegmentRepository roadSegmentRepository,
 			EmergencyPoiRepository emergencyPoiRepository,
+			CrimeRecordRepository crimeRecordRepository,
 			RegionProperties regionProperties,
 			ObjectMapper objectMapper) {
 		this.dataSourceRepository = dataSourceRepository;
 		this.streetlightRepository = streetlightRepository;
 		this.roadSegmentRepository = roadSegmentRepository;
 		this.emergencyPoiRepository = emergencyPoiRepository;
+		this.crimeRecordRepository = crimeRecordRepository;
 		this.regionProperties = regionProperties;
 		this.objectMapper = objectMapper;
 	}
@@ -542,6 +547,157 @@ public class GeospatialImportService {
 			return EmergencyCategory.valueOf(raw.trim().toUpperCase(Locale.ROOT));
 		} catch (IllegalArgumentException ex) {
 			return EmergencyCategory.OTHER_EMERGENCY;
+		}
+	}
+
+	@Transactional
+	public ImportSummary importCrimeRecordsFromCsv(
+			InputStream csvStream,
+			DataSourceSpec sourceSpec,
+			String cityCode) throws IOException {
+		String resolvedCity = resolveCityCode(cityCode);
+		DataSource dataSource = upsertDataSource(sourceSpec);
+		int inserted = 0;
+		int updated = 0;
+		int skipped = 0;
+
+		try (BufferedReader reader = new BufferedReader(new InputStreamReader(csvStream, StandardCharsets.UTF_8))) {
+			String headerLine = reader.readLine();
+			if (headerLine == null) {
+				return finishSync(dataSource, 0, 0, 0);
+			}
+			Map<String, Integer> header = CsvLineParser.indexHeader(headerLine);
+			String line;
+			while ((line = reader.readLine()) != null) {
+				if (line.isBlank()) {
+					continue;
+				}
+				List<String> row = CsvLineParser.parseLine(line);
+				Double lat = parseDouble(CsvLineParser.getField(row, header, "latitude"));
+				Double lng = parseDouble(CsvLineParser.getField(row, header, "longitude"));
+				if (!isValidCoordinate(lat, lng)) {
+					skipped++;
+					continue;
+				}
+
+				String externalId = CsvLineParser.getField(row, header, "external_source_id");
+				Point point = createPoint(lng, lat);
+				String category = normalizeCrimeCategory(CsvLineParser.getField(row, header, "crime_category"));
+				int severity = parseSeverityWeight(CsvLineParser.getField(row, header, "severity_weight"));
+
+				Optional<CrimeRecord> existing = externalId != null
+						? crimeRecordRepository.findByCityCodeAndDataSourceIdAndExternalSourceId(
+								resolvedCity, dataSource.getId(), externalId)
+						: Optional.empty();
+
+				CrimeRecord entity = existing.orElseGet(
+						() -> new CrimeRecord(resolvedCity, dataSource, externalId, point, category, severity));
+				entity.setCoordinates(point);
+				entity.setCrimeCategory(category);
+				entity.setSeverityWeight(severity);
+				entity.setLocality(truncate(CsvLineParser.getField(row, header, "locality"), 160));
+				entity.setOccurredAt(parseInstant(CsvLineParser.getField(row, header, "occurred_at")));
+				entity.setVerificationStatus(parseVerificationStatus(
+						CsvLineParser.getField(row, header, "verification_status")));
+				entity.setSourceUpdatedAt(parseInstant(
+						CsvLineParser.getField(row, header, "source_updated_at")));
+
+				crimeRecordRepository.save(entity);
+				if (existing.isPresent()) {
+					updated++;
+				} else {
+					inserted++;
+				}
+			}
+		}
+
+		return finishSync(dataSource, inserted, updated, skipped);
+	}
+
+	@Transactional
+	public ImportSummary importCrimeRecordsFromGeoJson(
+			InputStream geoJsonStream,
+			DataSourceSpec sourceSpec,
+			String cityCode) throws IOException {
+		String resolvedCity = resolveCityCode(cityCode);
+		DataSource dataSource = upsertDataSource(sourceSpec);
+		JsonNode root = objectMapper.readTree(geoJsonStream);
+		JsonNode features = root.get("features");
+		if (features == null || !features.isArray()) {
+			return finishSync(dataSource, 0, 0, 0);
+		}
+
+		int inserted = 0;
+		int updated = 0;
+		int skipped = 0;
+
+		for (JsonNode feature : features) {
+			JsonNode geometry = feature.get("geometry");
+			if (geometry == null || !"Point".equalsIgnoreCase(textOrNull(geometry, "type"))) {
+				skipped++;
+				continue;
+			}
+			JsonNode coords = geometry.get("coordinates");
+			if (coords == null || !coords.isArray() || coords.size() < 2) {
+				skipped++;
+				continue;
+			}
+			double lng = coords.get(0).asDouble(Double.NaN);
+			double lat = coords.get(1).asDouble(Double.NaN);
+			if (!isValidCoordinate(lat, lng)) {
+				skipped++;
+				continue;
+			}
+
+			JsonNode props = feature.get("properties");
+			String rawExternalId = textOrNull(props, "external_source_id");
+			String externalId = rawExternalId != null ? rawExternalId : textOrNull(feature, "id");
+			Point point = createPoint(lng, lat);
+			String category = normalizeCrimeCategory(textOrNull(props, "crime_category"));
+			int severity = parseSeverityWeight(textOrNull(props, "severity_weight"));
+
+			Optional<CrimeRecord> existing = externalId != null
+					? crimeRecordRepository.findByCityCodeAndDataSourceIdAndExternalSourceId(
+							resolvedCity, dataSource.getId(), externalId)
+					: Optional.empty();
+
+			CrimeRecord entity = existing.orElseGet(
+					() -> new CrimeRecord(resolvedCity, dataSource, externalId, point, category, severity));
+			entity.setCoordinates(point);
+			entity.setCrimeCategory(category);
+			entity.setSeverityWeight(severity);
+			entity.setLocality(truncate(textOrNull(props, "locality"), 160));
+			entity.setOccurredAt(parseInstant(textOrNull(props, "occurred_at")));
+			entity.setVerificationStatus(parseVerificationStatus(textOrNull(props, "verification_status")));
+			entity.setSourceUpdatedAt(parseInstant(textOrNull(props, "source_updated_at")));
+
+			crimeRecordRepository.save(entity);
+			if (existing.isPresent()) {
+				updated++;
+			} else {
+				inserted++;
+			}
+		}
+
+		return finishSync(dataSource, inserted, updated, skipped);
+	}
+
+	private String normalizeCrimeCategory(String raw) {
+		if (raw == null || raw.isBlank()) {
+			return "OTHER";
+		}
+		return truncate(raw.trim().toUpperCase(Locale.ROOT), 64);
+	}
+
+	private int parseSeverityWeight(String raw) {
+		if (raw == null || raw.isBlank()) {
+			return 3;
+		}
+		try {
+			int parsed = Integer.parseInt(raw.trim());
+			return Math.max(1, Math.min(5, parsed));
+		} catch (NumberFormatException ex) {
+			return 3;
 		}
 	}
 }

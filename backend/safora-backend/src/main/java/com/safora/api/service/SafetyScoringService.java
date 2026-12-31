@@ -30,6 +30,8 @@ import java.util.List;
 import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +53,7 @@ public class SafetyScoringService {
 	private final RoadSegmentRepository roadSegmentRepository;
 	private final EmergencyPoiRepository emergencyPoiRepository;
 	private final RiskAssessmentProvider riskAssessmentProvider;
+	private final RiskAssessmentProvider fallbackCrimeRiskProvider;
 	private final RegionProperties regionProperties;
 	private final RoutingProperties routingProperties;
 
@@ -62,11 +65,27 @@ public class SafetyScoringService {
 			RiskAssessmentProvider riskAssessmentProvider,
 			RegionProperties regionProperties,
 			RoutingProperties routingProperties) {
+		this(routingProvider, streetlightRepository, roadSegmentRepository, emergencyPoiRepository,
+				riskAssessmentProvider, null, regionProperties, routingProperties);
+	}
+
+	@Autowired
+	public SafetyScoringService(
+			RoutingProvider routingProvider,
+			StreetlightRepository streetlightRepository,
+			RoadSegmentRepository roadSegmentRepository,
+			EmergencyPoiRepository emergencyPoiRepository,
+			RiskAssessmentProvider riskAssessmentProvider,
+			@Autowired(required = false) @Qualifier("postGisCrimeRiskProvider")
+			RiskAssessmentProvider fallbackCrimeRiskProvider,
+			RegionProperties regionProperties,
+			RoutingProperties routingProperties) {
 		this.routingProvider = routingProvider;
 		this.streetlightRepository = streetlightRepository;
 		this.roadSegmentRepository = roadSegmentRepository;
 		this.emergencyPoiRepository = emergencyPoiRepository;
 		this.riskAssessmentProvider = riskAssessmentProvider;
+		this.fallbackCrimeRiskProvider = fallbackCrimeRiskProvider;
 		this.regionProperties = regionProperties;
 		this.routingProperties = routingProperties;
 	}
@@ -102,8 +121,9 @@ public class SafetyScoringService {
 				.orElseThrow();
 
 		ScoredRouteResponse safest = scored.stream()
-				.max(Comparator.comparingInt(ScoredRouteResponse::safetyScore)
-						.thenComparing(Comparator.comparingDouble(ScoredRouteResponse::durationSeconds).reversed()))
+				.max(Comparator.comparingInt((ScoredRouteResponse route) -> route.safetyScore())
+						.thenComparing(Comparator.comparingDouble(
+								(ScoredRouteResponse route) -> route.durationSeconds()).reversed()))
 				.orElseThrow();
 
 		double minDuration = fastest.durationSeconds();
@@ -150,6 +170,12 @@ public class SafetyScoringService {
 
 		// 4. Crime / ML Risk (null when unavailable; never assumed safe)
 		RiskAssessment risk = riskAssessmentProvider.assessRoute(cityCode, raw, roads, streetlights.size());
+		if (!risk.available() && fallbackCrimeRiskProvider != null) {
+			RiskAssessment postGisRisk = fallbackCrimeRiskProvider.assessRoute(cityCode, raw, roads, streetlights.size());
+			if (postGisRisk.available()) {
+				risk = postGisRisk;
+			}
+		}
 		Integer crimeRiskScore = risk.available() ? risk.safetyContributionScore() : null;
 		if (risk.available()) {
 			explanation.add("Risk assessment (" + risk.modelVersion() + "): " + risk.note());

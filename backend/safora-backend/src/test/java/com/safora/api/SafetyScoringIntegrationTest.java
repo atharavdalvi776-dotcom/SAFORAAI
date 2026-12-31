@@ -15,6 +15,7 @@ import com.safora.api.dto.RoadSegmentResponse.CoordinatePoint;
 import com.safora.api.importer.DataSourceSpec;
 import com.safora.api.importer.GeospatialImportService;
 import com.safora.api.model.TravelMode;
+import com.safora.api.repository.CrimeRecordRepository;
 import com.safora.api.repository.DataSourceRepository;
 import com.safora.api.repository.EmergencyPoiRepository;
 import com.safora.api.repository.RoadSegmentRepository;
@@ -59,9 +60,13 @@ class SafetyScoringIntegrationTest {
 	@Autowired
 	private EmergencyPoiRepository emergencyPoiRepository;
 
+	@Autowired
+	private CrimeRecordRepository crimeRecordRepository;
+
 	@BeforeEach
 	@AfterEach
 	void cleanUp() {
+		crimeRecordRepository.deleteAll();
 		streetlightRepository.deleteAll();
 		roadSegmentRepository.deleteAll();
 		emergencyPoiRepository.deleteAll();
