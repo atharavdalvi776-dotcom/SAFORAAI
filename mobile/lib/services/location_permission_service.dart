@@ -40,7 +40,15 @@ class LocationPermissionService {
         );
       }
 
-      final pos = await Geolocator.getCurrentPosition();
+      final pos = await _readCurrentOrLastPosition();
+      if (pos == null) {
+        return const LocationResult(
+          position: null,
+          permissionGranted: true,
+          statusMessage:
+              'Unable to read GPS location. Move near a window or choose a starting place.',
+        );
+      }
       return LocationResult(
         position: LatLng(pos.latitude, pos.longitude),
         permissionGranted: true,
@@ -53,6 +61,28 @@ class LocationPermissionService {
         statusMessage:
             'Unable to read GPS location. Choose a starting place instead.',
       );
+    }
+  }
+
+  Stream<LatLng> positionStream({int distanceFilterMeters = 15}) {
+    final settings = LocationSettings(
+      accuracy: LocationAccuracy.high,
+      distanceFilter: distanceFilterMeters,
+    );
+    return Geolocator.getPositionStream(locationSettings: settings)
+        .map((pos) => LatLng(pos.latitude, pos.longitude));
+  }
+
+  Future<Position?> _readCurrentOrLastPosition() async {
+    try {
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 12),
+        ),
+      );
+    } catch (_) {
+      return Geolocator.getLastKnownPosition();
     }
   }
 }

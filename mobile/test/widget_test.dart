@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,6 +58,14 @@ class _FakeLocationService extends LocationPermissionService {
   _FakeLocationService({this.granted = false});
 
   final bool granted;
+  final StreamController<LatLng> _controller =
+      StreamController<LatLng>.broadcast();
+
+  void emitPosition(LatLng pos) => _controller.add(pos);
+
+  @override
+  Stream<LatLng> positionStream({int distanceFilterMeters = 15}) =>
+      _controller.stream;
 
   @override
   Future<LocationResult> resolveCurrentLocation() async => granted
@@ -530,6 +540,98 @@ void main() {
       find.text('Route recalculated from your current location.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets(
+      'NavigationStatusScreen supports live navigation and auto-reroutes off route',
+      (WidgetTester tester) async {
+    const initialRoute = ScoredRoute(
+      routeIndex: 0,
+      categories: ['SAFEST'],
+      travelMode: 'WALKING',
+      distanceMeters: 2000,
+      durationSeconds: 1500,
+      geometry: [LatLng(18.5308, 73.8475), LatLng(18.5158, 73.8419)],
+      streetNames: ['FC Road'],
+      safetyScore: 62,
+      confidence: 'MEDIUM',
+      factors: SafetyFactors(),
+      explanation: [],
+      missingDataNotices: [],
+    );
+    const reroutedRoute = ScoredRoute(
+      routeIndex: 0,
+      categories: ['SAFEST'],
+      travelMode: 'WALKING',
+      distanceMeters: 1500,
+      durationSeconds: 1100,
+      geometry: [LatLng(18.5400, 73.8600), LatLng(18.5158, 73.8419)],
+      streetNames: ['Bund Garden Road'],
+      safetyScore: 81,
+      confidence: 'HIGH',
+      factors: SafetyFactors(),
+      explanation: [],
+      missingDataNotices: [],
+    );
+
+    final repo = _MultiRouteRepository(
+      const RouteComparison(
+        cityCode: 'pune',
+        travelMode: 'WALKING',
+        provider: 'OpenRouteService',
+        disclaimer: '',
+        fastestRoute: initialRoute,
+        safestRoute: initialRoute,
+        balancedRoute: initialRoute,
+        allRoutes: [initialRoute],
+      ),
+      reroutedComparison: const RouteComparison(
+        cityCode: 'pune',
+        travelMode: 'WALKING',
+        provider: 'OpenRouteService',
+        disclaimer: '',
+        fastestRoute: reroutedRoute,
+        safestRoute: reroutedRoute,
+        balancedRoute: reroutedRoute,
+        allRoutes: [reroutedRoute],
+      ),
+    );
+
+    final locationService = _FakeLocationService(granted: true);
+    final navProvider = NavigationProvider(
+      repo,
+      _FakeGeospatialRepository(),
+      locationService,
+    );
+
+    await navProvider.refreshCurrentLocation();
+    navProvider.setDestination(const LatLng(18.5158, 73.8419), 'Deccan');
+    await navProvider.calculateSafetyRoutes();
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: navProvider,
+        child: const MaterialApp(home: NavigationStatusScreen()),
+      ),
+    );
+
+    expect(find.text('Start Live Navigation'), findsOneWidget);
+    await tester.tap(find.text('Start Live Navigation'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stop Live Navigation'), findsOneWidget);
+
+    // Emit an off-route GPS position (>80m away from initialRoute geometry)
+    locationService.emitPosition(const LatLng(18.5400, 73.8600));
+    await tester.pumpAndSettle();
+
+    expect(repo.rerouteCalls, 1);
+    expect(navProvider.selectedRoute?.safetyScore, 81);
+
+    await tester.ensureVisible(find.text('Stop Live Navigation'));
+    await tester.tap(find.text('Stop Live Navigation'));
+    await tester.pumpAndSettle();
+    expect(navProvider.isNavigating, isFalse);
+    expect(find.text('Start Live Navigation'), findsOneWidget);
   });
 }
 

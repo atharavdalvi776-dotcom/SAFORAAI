@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:safora_mobile/config/app_config.dart';
@@ -36,6 +38,16 @@ class NavigationProvider extends ChangeNotifier {
   bool _loading = false;
   String? _error;
 
+  StreamSubscription<LatLng>? _positionSub;
+  bool _isNavigating = false;
+  bool _autoRerouteEnabled = true;
+  bool _isOffRoute = false;
+  double? _distanceToDestinationMeters;
+  DateTime? _lastAutoRerouteAt;
+  static const double _offRouteThresholdMeters = 80;
+  static const Duration _autoRerouteCooldown = Duration(seconds: 30);
+  static const Distance _distanceCalc = Distance();
+
   LatLng? get currentPosition => _currentPosition;
   LatLng? get effectiveOrigin => _originOverride ?? _currentPosition;
   bool get hasCustomOrigin => _originOverride != null;
@@ -61,6 +73,10 @@ class NavigationProvider extends ChangeNotifier {
   List<GeocodingPlace> get searchResults => _searchResults;
   bool get isLoading => _loading;
   String? get error => _error;
+  bool get isNavigating => _isNavigating;
+  bool get autoRerouteEnabled => _autoRerouteEnabled;
+  bool get isOffRoute => _isOffRoute;
+  double? get distanceToDestinationMeters => _distanceToDestinationMeters;
 
   Future<void> refreshCurrentLocation() async {
     final result = await _locationService.resolveCurrentLocation();
@@ -195,6 +211,85 @@ class NavigationProvider extends ChangeNotifier {
       _loading = false;
       notifyListeners();
     }
+  }
+
+  void setAutoReroute(bool enabled) {
+    _autoRerouteEnabled = enabled;
+    notifyListeners();
+  }
+
+  Future<void> startLiveNavigation() async {
+    if (_destination == null) {
+      _error = 'Please choose a destination first.';
+      notifyListeners();
+      return;
+    }
+    await _positionSub?.cancel();
+    _isNavigating = true;
+    _isOffRoute = false;
+    _error = null;
+    if (_currentPosition != null) {
+      _updateNavigationMetrics(_currentPosition!);
+    }
+    notifyListeners();
+
+    _positionSub = _locationService.positionStream().listen(
+      (position) {
+        unawaited(_handleLivePosition(position));
+      },
+      onError: (_) {
+        _error = 'Live GPS stream interrupted.';
+        notifyListeners();
+      },
+    );
+  }
+
+  Future<void> stopLiveNavigation() async {
+    final sub = _positionSub;
+    _positionSub = null;
+    _isNavigating = false;
+    _isOffRoute = false;
+    notifyListeners();
+    await sub?.cancel();
+  }
+
+  Future<void> _handleLivePosition(LatLng position) async {
+    _currentPosition = position;
+    _updateNavigationMetrics(position);
+    notifyListeners();
+
+    if (_isOffRoute && _autoRerouteEnabled && !_loading) {
+      final now = DateTime.now();
+      if (_lastAutoRerouteAt == null ||
+          now.difference(_lastAutoRerouteAt!) >= _autoRerouteCooldown) {
+        _lastAutoRerouteAt = now;
+        await rerouteFromCurrentPosition();
+      }
+    }
+  }
+
+  void _updateNavigationMetrics(LatLng position) {
+    if (_destination != null) {
+      _distanceToDestinationMeters =
+          _distanceCalc.as(LengthUnit.Meter, position, _destination!);
+    }
+    final geometry = _selectedRoute?.geometry ?? const [];
+    if (geometry.isEmpty) {
+      _isOffRoute = false;
+      return;
+    }
+    var minMeters = double.infinity;
+    for (final point in geometry) {
+      final d = _distanceCalc.as(LengthUnit.Meter, position, point);
+      if (d < minMeters) minMeters = d;
+    }
+    _isOffRoute = minMeters > _offRouteThresholdMeters;
+  }
+
+  @override
+  void dispose() {
+    _positionSub?.cancel();
+    super.dispose();
   }
 
   Future<void> searchDestinationPlaces(String query) async {
