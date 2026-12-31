@@ -10,6 +10,7 @@ import 'package:safora_mobile/services/location_permission_service.dart';
 import 'package:safora_mobile/state/auth_provider.dart';
 import 'package:safora_mobile/state/navigation_provider.dart';
 import 'package:safora_mobile/state/safety_circle_provider.dart';
+import 'package:safora_mobile/theme/safora_theme.dart';
 
 void main() {
   final apiClient = ApiClient();
@@ -52,10 +53,7 @@ class SaforaApp extends StatelessWidget {
       child: MaterialApp(
         title: 'SaforaAI',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          colorSchemeSeed: const Color(0xFF0D6E6E),
-        ),
+        theme: SaforaTheme.light(),
         initialRoute: AppRoutes.splash,
         routes: AppRouter.routes,
       ),
